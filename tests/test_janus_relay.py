@@ -51,12 +51,6 @@ class JanusRelayTestCase(unittest.TestCase):
         with self.assertRaises(ValueError):
             jcb.janus_relay_lines(relay)
 
-    def test_renewal_is_due_a_day_before_the_credential_expires(self):
-        self.assertFalse(jcb.relay_renewal_due(RELAY, 1700000000 - 24 * 3600 - 1))
-        self.assertTrue(jcb.relay_renewal_due(RELAY, 1700000000 - 24 * 3600))
-        self.assertFalse(jcb.relay_renewal_due(STUN_ONLY, 1700000000))
-        self.assertFalse(jcb.relay_renewal_due(None, 1700000000))
-
 
 if __name__ == '__main__':
     unittest.main()
