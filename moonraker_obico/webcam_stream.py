@@ -74,8 +74,14 @@ def find_ffmpeg_h264_encoder():
     test_video = os.path.join(FFMPEG_DIR, 'test-video.mp4')
     FNULL = open(os.devnull, 'w')
     try:
-        for encoder in ['h264_omx', 'h264_v4l2m2m', 'h264_rkmpp', 'h264_nvmpi']:
-            ffmpeg_cmd = '{} -re -i {} -pix_fmt yuv420p -vcodec {} -an -f rtp rtp://127.0.0.1:8014?pkt_size=1300'.format(FFMPEG, test_video, encoder)
+        for encoder in ['h264_omx', 'h264_v4l2m2m', 'h264_rkmpp', 'h264_nvmpi', 'h264_vaapi']:
+            if encoder == 'h264_vaapi':
+                hw_params = '-hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi'
+                pix_fmt = '-vf fps=5,scale_vaapi=w=1280:h=720:format=nv12 -c:v h264_vaapi'
+            else:
+                hw_params = ''
+                pix_fmt = '-pix_fmt yuv420p -vcodec {}'.format(encoder)
+            ffmpeg_cmd = '{} {} -re -i {} {} -an -f rtp rtp://127.0.0.1:8014?pkt_size=1300'.format(FFMPEG, hw_params, test_video, pix_fmt)
             _logger.debug('Popen: {}'.format(redact_text(ffmpeg_cmd)))
             ffmpeg_test_proc = subprocess.Popen(ffmpeg_cmd.split(' '), stdout=FNULL, stderr=FNULL)
             if ffmpeg_test_proc.wait() == 0:
@@ -313,12 +319,19 @@ class WebcamStreamer:
 
             encoder = webcam.streaming_params.get('h264_encoder')
             if encoder == 'h264_omx':
-                encoding_params = '-pix_fmt yuv420p -flags:v +global_header -c:v {} -bsf dump_extra'.format(encoder)  # Apparently OMX encoder needs extra param to get the stream to work
+                hw_params = ''
+                encoding_params = '-filter:v fps={fps} -b:v {bitrate} -s {img_w}x{img_h} -pix_fmt yuv420p -flags:v +global_header -c:v {encoder} -bsf dump_extra'.format(fps=fps, bitrate=bitrate, img_w=img_w, img_h=img_h, encoder=encoder)  # Apparently OMX encoder needs extra param to get the stream to work
             elif encoder == 'h264_rkmpp':
-                encoding_params = '-pix_fmt rgba -c:v {} -g {}'.format(encoder, fps)
+                hw_params = ''
+                encoding_params = '-filter:v fps={fps} -b:v {bitrate} -s {img_w}x{img_h} -pix_fmt rgba -c:v {encoder} -g {fps}'.format(ps=fps, bitrate=bitrate, img_w=img_w, img_h=img_h, encoder=encoder)
+            elif encoder == 'h264_vaapi':
+                hw_params = '-hwaccel vaapi -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format vaapi'
+                # Apparently VAAPI encoder needs extra param to get the stream to work
+                encoding_params = '-vf fps={fps},scale_vaapi=w={img_w}:h={img_h}:format=nv12 -c:v {encoder} -b:v {bitrate} -maxrate {bitrate}'.format(fps=fps, img_w=img_w, img_h=img_h, encoder=encoder, bitrate=bitrate)
             else:
-                encoding_params = '-pix_fmt yuv420p -c:v {}'.format(encoder)
-            self.start_ffmpeg(rtp_port, '-re -i {stream_url} -filter:v fps={fps} -b:v {bitrate} -s {img_w}x{img_h} {encoding_params} -g {fps}'.format(stream_url=stream_url, fps=fps, bitrate=bitrate, img_w=img_w, img_h=img_h, encoding_params=encoding_params), retry_after_quit=True)
+                hw_params = ''
+                encoding_params = '-filter:v fps={fps} -b:v {bitrate} -s {img_w}x{img_h} -pix_fmt yuv420p -c:v {encoder}'.format(fps=fps, bitrate=bitrate, img_w=img_w, img_h=img_h, encoder=encoder)
+            self.start_ffmpeg(rtp_port, '{hw_params} -re -i {stream_url} {encoding_params} -g {fps}'.format(hw_params=hw_params, stream_url=stream_url, fps=fps, bitrate=bitrate, img_w=img_w, img_h=img_h, encoding_params=encoding_params), retry_after_quit=True)
         except Exception:
             self.report_streaming_failure()
 
