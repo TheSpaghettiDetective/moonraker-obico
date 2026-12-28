@@ -18,6 +18,7 @@ import requests  # type: ignore
 from moonraker_obico.nozzlecam import NozzleCam
 from .version import VERSION
 from .utils import SentryWrapper, run_in_thread
+from .print_id_check import PrintIdCheck
 from .webcam_capture import JpegPoster
 from .webcam_stream import WebcamStreamer
 from .janus_config_builder import relay_renewal_due
@@ -54,6 +55,8 @@ class App(object):
         self.shutdown = False
         self.model = None
         self.sentry = None
+        self.print_id_check = None
+        self.last_print_ts = None  # The ID of the last print this run sent to the server
         self.server_conn = None
         self.client_conn = None
         self.moonrakerconn = None
@@ -287,10 +290,11 @@ class App(object):
             else:
                 _logger.warning('Missing "result" in event data: {}'.format(redact_sensitive_data(event.data)))
 
-    def set_current_print(self, printer_state):
+    def set_current_print(self, printer_state, trigger='print_started'):
 
         def find_current_print_ts():
             cur_job = self.moonrakerconn.find_most_recent_job()
+            self.report_if_job_is_not_current_print(cur_job, printer_state, trigger)
             if cur_job:
                 start_time = cur_job.get('start_time', '0')
                 return int(start_time if start_time is not None else '0')
@@ -303,7 +307,10 @@ class App(object):
                 )
                 return None
 
-        printer_state.set_current_print_ts(find_current_print_ts())
+        current_print_ts = find_current_print_ts()
+        printer_state.set_current_print_ts(current_print_ts)
+        if current_print_ts is not None:
+            self.last_print_ts = current_print_ts
 
         filename = printer_state.status.get('print_stats', {}).get('filename')
         file_metadata = self.moonrakerconn.api_get('server/files/metadata', raise_for_status=True, filename=filename)
@@ -311,6 +318,12 @@ class App(object):
 
         # So that Obico server can associate the current print with a gcodefile record in the DB
         printer_state.set_obico_g_code_file_id(self.find_obico_g_code_file_id(printer_state.status, file_metadata))
+
+    def report_if_job_is_not_current_print(self, job, printer_state, trigger):
+        # Diagnosis only: the job's start time is still used as the print ID, whatever this finds.
+        if self.print_id_check is None:
+            self.print_id_check = PrintIdCheck(self.moonrakerconn, self.sentry)
+        self.print_id_check.check(job, printer_state.status.get('print_stats', {}), trigger, previous_print_ts=self.last_print_ts)
 
     def unset_current_print(self, printer_state):
         printer_state.set_current_print_ts(-1)
@@ -364,7 +377,7 @@ class App(object):
             # This should cover all the edge cases when there is an active job, but current_print_ts is not set,
             # e.g., moonraker-obico is restarted in the middle of a print
             if printer_state.has_active_job():
-                self.set_current_print(printer_state)
+                self.set_current_print(printer_state, trigger='print_id_unknown')
             else:
                 self.unset_current_print(printer_state)
 
