@@ -99,10 +99,10 @@ def find_system_janus_paths():
 
 
 # The server sends the printer's video relay as WebRTC ice servers (the
-# linked printer's `relay`), with a credential that expires at
-# relay['expires_at']. Janus takes one relay, and reads it only at startup.
+# linked printer's `relay`). Janus takes one relay, and reads it only at
+# startup. The printer's credential lasts as long as the plugin runs, and the
+# plugin gets a new one each time it starts.
 TURN_URL = re.compile(r'^turn:([^:?]+):(\d+)(?:\?transport=(udp|tcp))?$')
-RELAY_RENEW_BEFORE_SECONDS = 24 * 3600
 
 
 def janus_relay_lines(relay):
@@ -121,11 +121,6 @@ def janus_relay_lines(relay):
         turn_user = "{user}"
         turn_pwd = "{pwd}"
 """.format(host=host, port=port, transport=transport or 'udp', user=server['username'], pwd=server['credential'])
-
-
-def relay_renewal_due(relay, now):
-    expires_at = (relay or {}).get('expires_at')
-    return bool(expires_at) and now >= expires_at - RELAY_RENEW_BEFORE_SECONDS
 
 
 def build_janus_jcfg(relay):
