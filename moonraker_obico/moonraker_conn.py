@@ -384,7 +384,9 @@ class MoonrakerConn:
             log_for_debug=False, # Skip logging for routine status update because it's too verbose
         )
 
-    def request_jog(self, axes_dict: Dict[str, Number], is_relative: bool, feedrate: int) -> Dict:
+    JOG_GCODE_STATE = 'OBICO_JOG'
+
+    def request_jog(self, axes_dict: Dict[str, Number], feedrate: int) -> Dict:
         # TODO check axes
         command = "G0 {}".format(
             " ".join([
@@ -396,12 +398,18 @@ class MoonrakerConn:
         if feedrate:
             command += " F{}".format(feedrate * 60)
 
-        commands = ["G91", command]
-        if not is_relative:
-            commands.append("G90")
+        # Klipper saves and restores its own coordinate mode and speed around the move. The plugin's
+        # copy of the printer status can't be trusted for that: it is empty while Klipper is
+        # disconnected. The restore is a separate request sent once the move has finished, because
+        # Klipper stops a script at its first failing line (e.g. "Must home axis first") and would
+        # otherwise leave the printer in relative mode.
+        def restore_gcode_state(_resp):
+            self.jsonrpc_request(
+                'printer.gcode.script',
+                params=dict(script=f'RESTORE_GCODE_STATE NAME={self.JOG_GCODE_STATE}'))
 
-        script = "\n".join(commands)
-        return self.jsonrpc_request('printer.gcode.script', params=dict(script=script))
+        script = "\n".join([f'SAVE_GCODE_STATE NAME={self.JOG_GCODE_STATE}', 'G91', command])
+        return self.jsonrpc_request('printer.gcode.script', params=dict(script=script), callback=restore_gcode_state)
 
     def request_home(self, axes) -> Dict:
         # TODO check axes

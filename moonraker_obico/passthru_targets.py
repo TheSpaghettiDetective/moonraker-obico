@@ -145,8 +145,6 @@ class Printer:
         if not self.moonrakerconn:
             return None, 'Printer is not connected!'
 
-        gcode_move = self.model.printer_state.status['gcode_move']
-        is_relative = not gcode_move['absolute_coordinates']
         has_z = 'z' in {axis.lower() for axis in axes_dict.keys()}
         feedrate = (
             self.model.config.server.feedrate_z
@@ -154,9 +152,7 @@ class Printer:
             else self.model.config.server.feedrate_xy
         )
 
-        self.moonrakerconn.request_jog(
-            axes_dict=axes_dict, is_relative=is_relative, feedrate=feedrate
-        )
+        self.moonrakerconn.request_jog(axes_dict=axes_dict, feedrate=feedrate)
         return None, None
 
     def home(self, axes) -> None:
