@@ -332,6 +332,15 @@ def os_bit():
 
 
 def board_id():
+    # The K2 service sets OBICO_BOARD_ID explicitly (see
+    # scripts/openwrt_init.d/k2_moonraker_obico_service). Device-tree model
+    # detection cannot identify the K2 on its own: sun8iw20 names the Allwinner
+    # chip family shared by the K2, the Creality Hi and the Flashforge
+    # Adventurer 5M, so matching on it could hand the K2 Janus build to
+    # printers it does not fit.
+    env_board_id = os.environ.get("OBICO_BOARD_ID", "").strip()
+    if env_board_id:
+        return env_board_id
     model_file = "/sys/firmware/devicetree/base/model"
     if os.path.isfile(model_file):
         with open(model_file, 'r') as file:
@@ -340,8 +349,6 @@ def board_id():
                 return "rpi"
             elif "makerbase" in data.lower() or "roc-rk3328-cc" in data:
                 return "mks"
-            elif data.lower().startswith("sun8i"):
-                return "sun8i"
     return "NA"
 
 

@@ -13,9 +13,11 @@ OOM_ADJ=-17
 
 start_service() {
     procd_open_instance
-    procd_set_param env HOME=ROOT_HOME_DIR
-    #FIXME: make this detected and dynamic
-    procd_set_param env PYTHONPATH=PARENT_DIR/moonraker-obico
+    # One env line: procd parameter handling of repeated procd_set_param env
+    # calls is not documented, and OBICO_BOARD_ID is what makes board_id()
+    # pick the creality_k2 Janus build (the sun8iw20 model string is shared
+    # with the Creality Hi and Flashforge AD5M).
+    procd_set_param env HOME=ROOT_HOME_DIR PYTHONPATH=PARENT_DIR/moonraker-obico OBICO_BOARD_ID=creality_k2
     procd_set_param working_dir PARENT_DIR/moonraker-obico
     procd_set_param oom_adj $OOM_ADJ
     procd_set_param command $PROG -m moonraker_obico.app -c $PRINTER_CUSTOM_CFG
